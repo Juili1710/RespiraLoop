@@ -1,17 +1,32 @@
 import { Router, type IRouter } from "express";
 import { db, sessionsTable } from "@workspace/db";
 import { eq, countDistinct, count, avg } from "drizzle-orm";
-import { CreateSessionBody, SubmitFeedbackBody } from "@workspace/api-zod";
+import { SubmitFeedbackBody } from "@workspace/api-zod";
+
+const VALID_MODES = ["focus", "sleep", "yoga", "panic"] as const;
+type Mode = typeof VALID_MODES[number];
+
+function parseSessionBody(body: unknown): { userId: string; mode: Mode; startedAt: Date; endedAt: Date; durationSeconds: number } | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  if (typeof b.userId !== "string") return null;
+  if (!VALID_MODES.includes(b.mode as Mode)) return null;
+  const startedAt = new Date(b.startedAt as string);
+  const endedAt = new Date(b.endedAt as string);
+  if (isNaN(startedAt.getTime()) || isNaN(endedAt.getTime())) return null;
+  if (typeof b.durationSeconds !== "number") return null;
+  return { userId: b.userId, mode: b.mode as Mode, startedAt, endedAt, durationSeconds: b.durationSeconds };
+}
 
 const router: IRouter = Router();
 
 router.post("/sessions", async (req, res) => {
-  const parsed = CreateSessionBody.safeParse(req.body);
-  if (!parsed.success) {
+  const parsed = parseSessionBody(req.body);
+  if (!parsed) {
     res.status(400).json({ error: "Invalid request body" });
     return;
   }
-  const { userId, mode, startedAt, endedAt, durationSeconds } = parsed.data;
+  const { userId, mode, startedAt, endedAt, durationSeconds } = parsed;
   const [session] = await db
     .insert(sessionsTable)
     .values({
