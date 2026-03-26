@@ -82,7 +82,7 @@ export default function Home() {
 
   const handleEndSession = useCallback(() => {
     setIsActive(false);
-    soundEngine.stopMic();
+    soundEngine.stopMicAndSound();
 
     if (startedAt && sessionTimer > 5) {
       const endedAt = new Date().toISOString();
