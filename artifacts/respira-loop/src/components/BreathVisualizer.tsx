@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { CreateSessionMode } from "@workspace/api-client-react";
-import { getReferenceY, getDotXFraction, MODES, PhaseType } from '../lib/waveEngine';
+import { getReferenceY, MODES, PhaseType } from '../lib/waveEngine';
 
 interface BreathVisualizerProps {
   mode: CreateSessionMode;
@@ -15,12 +15,28 @@ const PHASE_COLORS: Record<string, string> = {
   hold:   '#8B5CF6',
 };
 
-const USER_HISTORY_LEN = 300;
+const HISTORY_LEN = 300; // samples kept in rolling buffer
+
+/**
+ * Compute mean and max of an array, guarded against empty/all-zero.
+ */
+function rollingStats(buf: number[]): { mean: number; max: number } {
+  if (!buf.length) return { mean: 0, max: 0 };
+  let sum = 0;
+  let max = 0;
+  for (const v of buf) {
+    sum += v;
+    if (v > max) max = v;
+  }
+  return { mean: sum / buf.length, max };
+}
 
 export function BreathVisualizer({ mode, isActive, amplitude, breathState }: BreathVisualizerProps) {
   const refCanvasRef  = useRef<HTMLCanvasElement>(null);
   const userCanvasRef = useRef<HTMLCanvasElement>(null);
-  const userHistoryRef = useRef<number[]>(new Array(USER_HISTORY_LEN).fill(0));
+
+  // Rolling amplitude history (raw, before normalization)
+  const userHistoryRef = useRef<number[]>(new Array(HISTORY_LEN).fill(0));
   const startTimeRef   = useRef<number>(0);
   const rafRef         = useRef<number>(0);
 
@@ -39,141 +55,164 @@ export function BreathVisualizer({ mode, isActive, amplitude, breathState }: Bre
     const userCanvas = userCanvasRef.current;
     if (!refCanvas || !userCanvas) return;
 
-    const refCtx  = refCanvas.getContext('2d');
-    const userCtx = userCanvas.getContext('2d');
-    if (!refCtx || !userCtx) return;
+    const refCtx  = refCanvas.getContext('2d')!;
+    const userCtx = userCanvas.getContext('2d')!;
 
     startTimeRef.current = performance.now();
 
     const render = (now: number) => {
-      const amp    = amplitudeRef.current;
-      const state  = breathStateRef.current;
-      const active = isActiveRef.current;
+      const amp     = amplitudeRef.current;
+      const state   = breathStateRef.current;
+      const active  = isActiveRef.current;
       const curMode = modeRef.current;
-      const t = active ? (now - startTimeRef.current) / 1000 : 0;
+      const t       = active ? (now - startTimeRef.current) / 1000 : 0;
 
-      // Update user amplitude history
+      // Push new amplitude sample into rolling history
       userHistoryRef.current.shift();
       userHistoryRef.current.push(active ? amp : 0);
 
-      // ── REFERENCE CANVAS ────────────────────────────────────────────────
-      const RW = refCanvas.width;
-      const RH = refCanvas.height;
-      const refPad  = 14;
-      const refWaveH = RH - refPad * 2;
-      const cycleDur = MODES[curMode].cycleDuration;
-
-      refCtx.clearRect(0, 0, RW, RH);
-
-      // Label
-      refCtx.font = '11px Inter, sans-serif';
-      refCtx.fillStyle = 'rgba(255,255,255,0.28)';
-      refCtx.fillText('REFERENCE', 10, refPad - 2);
-
-      // Background glow on reference wave
-      refCtx.save();
-      refCtx.shadowBlur  = 18;
-      refCtx.shadowColor = 'rgba(59,130,246,0.18)';
-
-      // Draw ghost reference wave (full cycle)
-      refCtx.beginPath();
-      refCtx.lineWidth = 2.5;
-      refCtx.strokeStyle = 'rgba(255,255,255,0.12)';
-      for (let x = 0; x <= RW; x++) {
-        const { y } = getReferenceY((x / RW) * cycleDur, curMode);
-        const cy = RH - refPad - y * refWaveH;
-        x === 0 ? refCtx.moveTo(x, cy) : refCtx.lineTo(x, cy);
-      }
-      refCtx.stroke();
-      refCtx.restore();
-
-      // Dot x fraction and y
-      const dotXFrac = getDotXFraction(t, curMode);
-      const dotX = dotXFrac * RW;
-      const { y: dotY, phase } = getReferenceY((t % cycleDur), curMode);
-      const glowColor = PHASE_COLORS[phase];
-
-      // Draw filled path up to dot (glowing progress trail)
-      refCtx.save();
-      refCtx.shadowBlur  = 16;
-      refCtx.shadowColor = glowColor;
-      refCtx.beginPath();
-      refCtx.lineWidth = 4;
-      refCtx.strokeStyle = glowColor + 'BB';
-      for (let x = 0; x <= Math.ceil(dotX); x++) {
-        const { y } = getReferenceY((x / RW) * cycleDur, curMode);
-        const cy = RH - refPad - y * refWaveH;
-        x === 0 ? refCtx.moveTo(x, cy) : refCtx.lineTo(x, cy);
-      }
-      refCtx.stroke();
-      refCtx.restore();
-
-      // Moving dot (spec: ONLY on reference canvas)
-      const dotCanvasY = RH - refPad - dotY * refWaveH;
-      refCtx.save();
-      refCtx.shadowBlur  = 28;
-      refCtx.shadowColor = 'white';
-      refCtx.beginPath();
-      refCtx.arc(dotX, dotCanvasY, 11, 0, Math.PI * 2);
-      refCtx.fillStyle = 'white';
-      refCtx.fill();
-      refCtx.restore();
-
-      // Inner dot color ring
-      refCtx.save();
-      refCtx.beginPath();
-      refCtx.arc(dotX, dotCanvasY, 5, 0, Math.PI * 2);
-      refCtx.fillStyle = glowColor;
-      refCtx.fill();
-      refCtx.restore();
-
-      // ── USER BREATH CANVAS ───────────────────────────────────────────────
-      const UW = userCanvas.width;
-      const UH = userCanvas.height;
-      const userPad   = 14;
-      const userWaveH = UH - userPad * 2;
-      const baseY     = userPad;
+      // ── Shared layout constants ─────────────────────────────────────
+      const cycleDur  = MODES[curMode].cycleDuration;
       const userColor = active ? PHASE_COLORS[state] : 'rgba(255,255,255,0.15)';
 
-      userCtx.clearRect(0, 0, UW, UH);
+      // ── REFERENCE CANVAS ────────────────────────────────────────────
+      //    Ghost wave centered at centerY — NO dot here
+      {
+        const W  = refCanvas.width;
+        const H  = refCanvas.height;
+        const centerY  = H / 2;
+        const halfAmp  = centerY * 0.72; // wave swings ±72% of half-height
 
-      // Label
-      userCtx.font = '11px Inter, sans-serif';
-      userCtx.fillStyle = 'rgba(255,255,255,0.28)';
-      userCtx.fillText('YOUR BREATH', 10, userPad - 2);
+        refCtx.clearRect(0, 0, W, H);
 
-      // Draw user amplitude history — smoothed with simple moving average across 3 samples
-      const hist = userHistoryRef.current;
-      userCtx.save();
-      userCtx.shadowBlur  = active ? 14 : 0;
-      userCtx.shadowColor = userColor;
-      userCtx.beginPath();
-      userCtx.lineWidth = 3;
-      userCtx.strokeStyle = userColor;
-      for (let i = 0; i < hist.length; i++) {
-        const x = (i / hist.length) * UW;
-        // 3-point moving average for spec §12 smoothing
-        const smoothed = (
-          (hist[Math.max(0, i - 1)] + hist[i] + hist[Math.min(hist.length - 1, i + 1)]) / 3
-        );
-        const cy = UH - userPad - smoothed * userWaveH;
-        i === 0 ? userCtx.moveTo(x, cy) : userCtx.lineTo(x, cy);
+        // Label
+        refCtx.font      = '11px Inter, sans-serif';
+        refCtx.fillStyle = 'rgba(255,255,255,0.28)';
+        refCtx.fillText('REFERENCE', 10, 14);
+
+        // Center baseline
+        refCtx.beginPath();
+        refCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+        refCtx.lineWidth   = 1;
+        refCtx.moveTo(0, centerY);
+        refCtx.lineTo(W, centerY);
+        refCtx.stroke();
+
+        // Ghost reference wave — dull, full cycle visible
+        refCtx.save();
+        refCtx.beginPath();
+        refCtx.lineWidth   = 2;
+        refCtx.strokeStyle = 'rgba(255,255,255,0.18)';
+        for (let x = 0; x <= W; x++) {
+          const { y } = getReferenceY((x / W) * cycleDur, curMode);
+          // y ∈ [0,1]; 0.5 = center → map to centerY
+          const cy = centerY - (y - 0.5) * 2 * halfAmp;
+          x === 0 ? refCtx.moveTo(x, cy) : refCtx.lineTo(x, cy);
+        }
+        refCtx.stroke();
+        refCtx.restore();
+
+        // Current-phase coloured highlight segment (from cycle start to current x)
+        if (active) {
+          const progressX = ((t % cycleDur) / cycleDur) * W;
+          refCtx.save();
+          refCtx.shadowBlur  = 10;
+          refCtx.shadowColor = PHASE_COLORS[state] + '88';
+          refCtx.beginPath();
+          refCtx.lineWidth   = 3;
+          refCtx.strokeStyle = PHASE_COLORS[state] + '55';
+          for (let x = 0; x <= Math.ceil(progressX); x++) {
+            const { y } = getReferenceY((x / W) * cycleDur, curMode);
+            const cy = centerY - (y - 0.5) * 2 * halfAmp;
+            x === 0 ? refCtx.moveTo(x, cy) : refCtx.lineTo(x, cy);
+          }
+          refCtx.stroke();
+          refCtx.restore();
+        }
       }
-      userCtx.stroke();
-      userCtx.restore();
 
-      // Current amplitude dot (leading edge) — NO moving dot here (spec §1)
-      if (active) {
-        const latestAmp = hist[hist.length - 1];
-        const userDotY  = UH - userPad - latestAmp * userWaveH;
+      // ── USER BREATH CANVAS ───────────────────────────────────────────
+      //    Normalized amplitude, same centerY, dot at leading edge
+      {
+        const W = userCanvas.width;
+        const H = userCanvas.height;
+        const centerY = H / 2;
+        const halfAmp = centerY * 0.72;
+
+        userCtx.clearRect(0, 0, W, H);
+
+        // Label
+        userCtx.font      = '11px Inter, sans-serif';
+        userCtx.fillStyle = 'rgba(255,255,255,0.28)';
+        userCtx.fillText('YOUR BREATH', 10, 14);
+
+        // Center baseline
+        userCtx.beginPath();
+        userCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+        userCtx.lineWidth   = 1;
+        userCtx.moveTo(0, centerY);
+        userCtx.lineTo(W, centerY);
+        userCtx.stroke();
+
+        // Compute normalization stats from rolling history
+        const hist = userHistoryRef.current;
+        const { mean, max } = rollingStats(hist);
+        const hasSignal = max > 0.008; // meaningful breath signal present
+
+        // Build normalized sample array: (value - mean) / max
+        // Each sample ∈ roughly [-1, 1]; clamp to [-1, 1]
+        const normalised: number[] = hist.map(v => {
+          if (!hasSignal) return 0;
+          const n = (v - mean) / max;
+          return Math.max(-1, Math.min(1, n));
+        });
+
+        // 3-point moving-average smoothing then draw
         userCtx.save();
-        userCtx.shadowBlur  = 16;
+        userCtx.shadowBlur  = active ? 14 : 0;
         userCtx.shadowColor = userColor;
         userCtx.beginPath();
-        userCtx.arc(UW - 3, userDotY, 6, 0, Math.PI * 2);
-        userCtx.fillStyle = userColor;
-        userCtx.fill();
+        userCtx.lineWidth   = 3;
+        userCtx.strokeStyle = userColor;
+
+        for (let i = 0; i < normalised.length; i++) {
+          const x = (i / (normalised.length - 1)) * W;
+          const s = (
+            (normalised[Math.max(0, i - 1)] +
+             normalised[i] +
+             normalised[Math.min(normalised.length - 1, i + 1)]) / 3
+          );
+          // s ∈ [-1,1]; positive = inhale (above centerY), negative = exhale (below)
+          const cy = centerY - s * halfAmp;
+          i === 0 ? userCtx.moveTo(x, cy) : userCtx.lineTo(x, cy);
+        }
+        userCtx.stroke();
         userCtx.restore();
+
+        // Moving dot — follows user waveform at the leading edge (right side)
+        if (active) {
+          const latestNorm  = normalised[normalised.length - 1];
+          const dotY        = centerY - latestNorm * halfAmp;
+          const dotX        = W - 4;
+
+          // Outer glow ring
+          userCtx.save();
+          userCtx.shadowBlur  = 28;
+          userCtx.shadowColor = 'white';
+          userCtx.beginPath();
+          userCtx.arc(dotX, dotY, 11, 0, Math.PI * 2);
+          userCtx.fillStyle = 'rgba(255,255,255,0.9)';
+          userCtx.fill();
+          userCtx.restore();
+
+          // Inner colored dot
+          userCtx.save();
+          userCtx.beginPath();
+          userCtx.arc(dotX, dotY, 5, 0, Math.PI * 2);
+          userCtx.fillStyle = userColor;
+          userCtx.fill();
+          userCtx.restore();
+        }
       }
 
       rafRef.current = requestAnimationFrame(render);
@@ -181,7 +220,7 @@ export function BreathVisualizer({ mode, isActive, amplitude, breathState }: Bre
 
     rafRef.current = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafRef.current);
-  }, []); // single rAF loop, reads from refs
+  }, []); // single persistent loop, all state via refs
 
   const phaseColor = PHASE_COLORS[breathState] ?? PHASE_COLORS.hold;
 
@@ -199,29 +238,31 @@ export function BreathVisualizer({ mode, isActive, amplitude, breathState }: Bre
           {isActive ? breathState : 'READY'}
         </h2>
         <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>
-          {isActive ? 'Follow the moving dot with your breath' : 'Press start when you are ready'}
+          {isActive
+            ? 'Match your breath to the reference shape above'
+            : 'Press start when you are ready'}
         </p>
       </div>
 
-      {/* Reference canvas — moving dot lives here */}
+      {/* Reference canvas — ghost wave, no dot */}
       <canvas
         ref={refCanvasRef}
         width={900}
         height={200}
         className="w-full"
-        style={{ height: '160px' }}
+        style={{ height: '150px' }}
       />
 
-      {/* Subtle divider */}
+      {/* Shared-baseline divider */}
       <div style={{ height: '1px', background: 'rgba(255,255,255,0.06)', margin: '0 20px' }} />
 
-      {/* User breath canvas — NO dot */}
+      {/* User breath canvas — normalized, moving dot at leading edge */}
       <canvas
         ref={userCanvasRef}
         width={900}
         height={200}
         className="w-full"
-        style={{ height: '160px' }}
+        style={{ height: '150px' }}
       />
     </div>
   );
