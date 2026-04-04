@@ -4,42 +4,58 @@ import { useUserId } from '../hooks/use-user-id';
 import { MODES } from '../lib/waveEngine';
 import { SoundEngine } from '../lib/soundEngine';
 import { BreathDetector, BreathState } from '../lib/breathDetection';
+import { FeatureExtractor, SessionFeatures } from '../lib/featureExtraction';
+import { saveSessionFeatures, logConfusionEntry } from '../lib/analytics';
+import { classifyBreathState } from '../ml/model';
+import type { MLLabel } from '../lib/analytics';
 import { BreathVisualizer } from '../components/BreathVisualizer';
 import { StatsPanel } from '../components/StatsPanel';
 import { FeedbackModal } from '../components/FeedbackModal';
+import { DeveloperPanel } from '../components/DeveloperPanel';
 import { Volume2, VolumeX, Play, Square, Wind } from 'lucide-react';
 import { formatTime } from '../lib/utils';
 import { useToast } from '../hooks/use-toast';
 
-// Singleton engines — persist across renders
-const soundEngine = new SoundEngine();
+// Singletons — persist across renders
+const soundEngine    = new SoundEngine();
 const breathDetector = new BreathDetector();
+const featureExtractor = new FeatureExtractor();
+
+const ALL_MODES = Object.entries(MODES) as [CreateSessionMode, typeof MODES[CreateSessionMode]][];
 
 export default function Home() {
   const userId = useUserId();
   const { mutate: createSession, isPending: isCreatingSession } = useCreateSession();
   const { toast } = useToast();
 
-  const [mode, setMode] = useState<CreateSessionMode>('focus');
-  const [isActive, setIsActive] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [amplitude, setAmplitude] = useState(0);
-  const [breathState, setBreathState] = useState<BreathState>('hold');
-  const [sessionTimer, setSessionTimer] = useState(0);
-  const [startedAt, setStartedAt] = useState<string | null>(null);
-  const [showFeedback, setShowFeedback] = useState(false);
+  const [mode, setMode]                   = useState<CreateSessionMode>('focus');
+  const [isActive, setIsActive]           = useState(false);
+  const [soundEnabled, setSoundEnabled]   = useState(true);
+  const [amplitude, setAmplitude]         = useState(0);
+  const [breathState, setBreathState]     = useState<BreathState>('hold');
+  const [sessionTimer, setSessionTimer]   = useState(0);
+  const [startedAt, setStartedAt]         = useState<string | null>(null);
+  const [showFeedback, setShowFeedback]   = useState(false);
   const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
 
-  const soundEnabledRef = useRef(soundEnabled);
-  const modeRef = useRef(mode);
-  const isActiveRef = useRef(isActive);
-  soundEnabledRef.current = soundEnabled;
-  modeRef.current = mode;
-  isActiveRef.current = isActive;
+  // Research/ML state
+  const [liveFeatures, setLiveFeatures]     = useState<SessionFeatures | null>(null);
+  const [mlPrediction, setMlPrediction]     = useState<MLLabel | null>(null);
+  const [lastFeatures, setLastFeatures]     = useState<SessionFeatures | null>(null);
 
-  // Animation loop — reads mic, smooths amplitude, detects state, updates sonification
+  const soundEnabledRef = useRef(soundEnabled);
+  const modeRef         = useRef(mode);
+  const isActiveRef     = useRef(isActive);
+  const sessionTimerRef = useRef(0);
+  soundEnabledRef.current = soundEnabled;
+  modeRef.current         = mode;
+  isActiveRef.current     = isActive;
+  sessionTimerRef.current = sessionTimer;
+
+  // Main animation loop
   useEffect(() => {
     let rafId: number;
+    let featureFrameCount = 0;
 
     const loop = () => {
       if (isActiveRef.current) {
@@ -48,6 +64,21 @@ export default function Home() {
         setAmplitude(smoothed);
         setBreathState(state);
         soundEngine.updateSonification(smoothed, modeRef.current, soundEnabledRef.current);
+
+        // Calculate reference peak time for lag tracking
+        const cfg = MODES[modeRef.current];
+        const t = sessionTimerRef.current;
+        const refPeakTime = FeatureExtractor.getRefPeakTime(t, cfg.inhaleDuration, cfg.cycleDuration);
+        featureExtractor.update(state, smoothed, refPeakTime);
+
+        // Update live features & ML prediction every 30 frames (~0.5s at 60fps)
+        featureFrameCount++;
+        if (featureFrameCount % 30 === 0) {
+          const features = featureExtractor.getFeatures();
+          setLiveFeatures(features);
+          const prediction = classifyBreathState(features);
+          setMlPrediction(prediction);
+        }
       }
       rafId = requestAnimationFrame(loop);
     };
@@ -65,6 +96,10 @@ export default function Home() {
 
   const handleStartSession = useCallback(async () => {
     breathDetector.reset();
+    featureExtractor.reset();
+    setLiveFeatures(null);
+    setMlPrediction(null);
+
     const ok = await soundEngine.startMic();
     if (!ok) {
       toast({
@@ -84,12 +119,23 @@ export default function Home() {
     setIsActive(false);
     soundEngine.stopMicAndSound();
 
+    const features = featureExtractor.getFeatures();
+    setLastFeatures(features);
+
+    // Log ML prediction to confusion tracker
+    if (features.breathingRate > 0) {
+      const prediction = classifyBreathState(features);
+      logConfusionEntry(prediction);
+    }
+
     if (startedAt && sessionTimer > 5) {
       const endedAt = new Date().toISOString();
       createSession(
         { data: { userId, mode, startedAt, endedAt, durationSeconds: sessionTimer } },
         {
           onSuccess: (session) => {
+            // Save features dataset locally (no raw audio stored)
+            saveSessionFeatures(features, mode);
             setCurrentSessionId(session.id);
             setShowFeedback(true);
           },
@@ -126,7 +172,7 @@ export default function Home() {
       <div className="relative z-10 flex flex-col flex-1 max-w-6xl mx-auto w-full px-4 py-8 md:py-12">
 
         {/* Header */}
-        <header className="flex flex-col md:flex-row items-center justify-between gap-6 mb-10">
+        <header className="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary to-blue-600 flex items-center justify-center shadow-lg shadow-primary/20">
               <Wind className="w-6 h-6 text-white" />
@@ -137,18 +183,23 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Mode Selector */}
-          <div className="flex items-center gap-1 p-1.5 rounded-2xl overflow-x-auto" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}>
-            {(Object.entries(MODES) as [CreateSessionMode, typeof MODES[CreateSessionMode]][]).map(([m, cfg]) => (
+          {/* Mode Selector — scrollable row with emoji */}
+          <div
+            className="flex items-center gap-1 p-1.5 rounded-2xl overflow-x-auto max-w-full"
+            style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}
+          >
+            {ALL_MODES.map(([m, cfg]) => (
               <button
                 key={m}
                 onClick={() => !isActive && setMode(m)}
                 disabled={isActive}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all whitespace-nowrap ${
+                title={cfg.description}
+                className={`px-3 py-2 rounded-xl text-sm font-semibold transition-all whitespace-nowrap flex items-center gap-1 ${
                   mode === m ? 'bg-white text-background shadow-md' : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
                 } ${isActive ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
-                {cfg.label}
+                <span>{cfg.emoji}</span>
+                <span>{cfg.label}</span>
               </button>
             ))}
           </div>
@@ -158,6 +209,26 @@ export default function Home() {
         <p className="text-center text-sm text-muted-foreground mb-4">
           {MODES[mode].description}
         </p>
+
+        {/* Live ML prediction badge */}
+        {isActive && mlPrediction && (
+          <div className="flex justify-center mb-3">
+            <span
+              className="px-3 py-1 rounded-full text-xs font-mono uppercase tracking-wider font-bold"
+              style={{
+                background: mlPrediction === 'calm' ? 'rgba(20,184,166,0.15)' :
+                            mlPrediction === 'alert' ? 'rgba(245,158,11,0.15)' :
+                            mlPrediction === 'fatigue' ? 'rgba(139,92,246,0.15)' : 'rgba(239,68,68,0.15)',
+                color: mlPrediction === 'calm' ? '#14B8A6' :
+                       mlPrediction === 'alert' ? '#F59E0B' :
+                       mlPrediction === 'fatigue' ? '#8B5CF6' : '#EF4444',
+                border: `1px solid currentColor`,
+              }}
+            >
+              {mlPrediction}
+            </span>
+          </div>
+        )}
 
         {/* Visualizer */}
         <main className="flex-1 flex flex-col items-center gap-10 w-full">
@@ -199,8 +270,7 @@ export default function Home() {
                 >
                   {isCreatingSession
                     ? <span className="w-6 h-6 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                    : <Square className="w-6 h-6 fill-current" />
-                  }
+                    : <Square className="w-6 h-6 fill-current" />}
                   End Session
                 </button>
               )}
@@ -213,11 +283,20 @@ export default function Home() {
         </main>
       </div>
 
+      {/* Community stats — bottom bar */}
       <StatsPanel />
+
+      {/* Research panel — floating bottom-right */}
+      <DeveloperPanel
+        features={liveFeatures}
+        mlPrediction={mlPrediction}
+        isActive={isActive}
+      />
 
       {currentSessionId && (
         <FeedbackModal
           sessionId={currentSessionId}
+          mode={mode}
           isOpen={showFeedback}
           onClose={() => setShowFeedback(false)}
         />

@@ -186,17 +186,77 @@ export class SoundEngine {
         break;
       }
       case 'panic': {
-        // Warm pad: triangle wave, slow LFO swell
         ambOsc.type = 'triangle';
         ambOsc.frequency.value = MODES.panic.baseHz * 0.5;
         const lfo     = ctx.createOscillator();
         const lfoGain = ctx.createGain();
-        lfo.frequency.value = 0.08; // very slow swell
+        lfo.frequency.value = 0.08;
         lfoGain.gain.value  = 0.04;
         lfo.connect(lfoGain);
         lfoGain.connect(ambGain.gain);
         lfo.start();
         this.ambient = { osc: ambOsc, gain: ambGain, lfo, lfoGain };
+        break;
+      }
+
+      case 'hrv': {
+        // Deep resonant sine, very slow swell (0.1 Hz)
+        ambOsc.type = 'sine';
+        ambOsc.frequency.value = MODES.hrv.baseHz * 0.5;
+        const lfo     = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.value = 0.1;
+        lfoGain.gain.value  = 0.05;
+        lfo.connect(lfoGain);
+        lfoGain.connect(ambGain.gain);
+        lfo.start();
+        this.ambient = { osc: ambOsc, gain: ambGain, lfo, lfoGain };
+        break;
+      }
+
+      case 'driverAlert': {
+        // Bright sawtooth pulse, fast LFO for urgency
+        ambOsc.type = 'sawtooth';
+        ambOsc.frequency.value = MODES.driverAlert.baseHz * 0.75;
+        const lfo     = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.value = 0.6;
+        lfoGain.gain.value  = 0.04;
+        lfo.connect(lfoGain);
+        lfoGain.connect(ambGain.gain);
+        lfo.start();
+        this.ambient = { osc: ambOsc, gain: ambGain, lfo, lfoGain };
+        break;
+      }
+
+      case 'singing': {
+        // Warm harmonic drone with very slow vibrato
+        ambOsc.type = 'sine';
+        ambOsc.frequency.value = MODES.singing.baseHz * 0.5;
+        const lfo     = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.value = 0.05;
+        lfoGain.gain.value  = 0.03;
+        lfo.connect(lfoGain);
+        lfoGain.connect(ambGain.gain);
+        lfo.start();
+        this.ambient = { osc: ambOsc, gain: ambGain, lfo, lfoGain };
+        break;
+      }
+
+      case 'swimming': {
+        // Ocean-like: filtered noise + low triangle drone
+        ambOsc.type = 'triangle';
+        ambOsc.frequency.value = MODES.swimming.baseHz * 0.4;
+        const lfo     = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.value = 0.12;
+        lfoGain.gain.value  = 0.04;
+        lfo.connect(lfoGain);
+        lfoGain.connect(ambGain.gain);
+        lfo.start();
+        this.ambient = { osc: ambOsc, gain: ambGain, lfo, lfoGain };
+        this._startNoiseLayer(ctx, 350, 0.6);
         break;
       }
     }

@@ -1,0 +1,152 @@
+Refactor RespiraLoop into modular research platform with separate frontend and backend architecture.
+
+----------------------------------------
+ARCHITECTURE
+----------------------------------------
+
+Create two separate systems:
+
+Frontend:
+React UI
+Breath detection
+Sound synthesis
+Visualization
+
+Backend:
+ML models
+Dataset storage
+Analytics
+
+----------------------------------------
+FRONTEND STRUCTURE
+
+src/
+
+breathing/
+sound/
+ui/
+analytics/
+
+----------------------------------------
+BACKEND STRUCTURE
+
+backend/
+
+ml/
+dataset/
+evaluation/
+api/
+
+----------------------------------------
+ML BACKEND
+
+Create modular ML architecture:
+
+ml/
+
+logistic.ts
+randomForest.ts
+deepModel.ts
+
+Allow easy addition of new models.
+
+----------------------------------------
+DATASET STRUCTURE
+
+Store features:
+
+inhale_duration
+exhale_duration
+hold_duration
+breathing_rate
+lag
+stability
+amplitude_variance
+
+----------------------------------------
+DATA QUALITY FILTER
+
+Reject sessions:
+
+low duration
+high noise
+no breathing
+
+----------------------------------------
+DIGITAL TWIN
+
+Store user averages:
+
+avg breathing rate
+avg lag
+avg stability
+
+----------------------------------------
+SOUND ENGINE MODULAR
+
+sound/
+
+ambient.ts
+nature.ts
+harmonic.ts
+
+----------------------------------------
+BREATHING MODES
+
+breathing/
+
+focus.ts
+sleep.ts
+panic.ts
+singing.ts
+swimming.ts
+driverAlert.ts
+
+----------------------------------------
+FEEDBACK SYSTEM
+
+Dynamic feedback questions:
+
+pleasantness
+calmness
+annoyance
+effectiveness
+
+----------------------------------------
+STATISTICS PANEL
+
+Developer stats:
+
+accuracy
+confusion matrix
+lag
+stability
+
+----------------------------------------
+ML TRAINING
+
+Backend training endpoint:
+
+/api/train
+
+----------------------------------------
+FRONTEND API
+
+send session data:
+
+/api/save
+
+----------------------------------------
+VERCEL COMPATIBLE
+
+Separate frontend and backend
+
+----------------------------------------
+MODULAR ARCHITECTURE
+
+Allow adding:
+
+new models
+new breathing modes
+new sound types
+new analytics

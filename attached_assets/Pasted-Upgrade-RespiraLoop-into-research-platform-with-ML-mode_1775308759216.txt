@@ -1,0 +1,154 @@
+Upgrade RespiraLoop into research platform with ML model, sound research, and developer analytics.
+
+----------------------------------
+1. CREATE ML MODULE
+----------------------------------
+
+Create folder:
+
+src/ml/
+
+Files:
+
+model.ts
+features.ts
+training.ts
+evaluation.ts
+
+----------------------------------
+2. FEATURE EXTRACTION
+
+Extract:
+
+breathing_rate
+inhale_duration
+exhale_duration
+hold_duration
+lag
+stability
+amplitude_variance
+
+----------------------------------
+3. ML MODEL
+
+Use simple classification:
+
+Logistic Regression or Decision Tree
+
+Output classes:
+
+calm
+stress
+alert
+fatigue
+
+----------------------------------
+4. MODEL TRAINING
+
+Train model using:
+
+user feedback
+breathing features
+
+----------------------------------
+5. MODEL EVALUATION
+
+Calculate:
+
+accuracy
+precision
+recall
+F1 score
+
+----------------------------------
+6. CONFUSION MATRIX
+
+Display:
+
+Predicted vs Actual
+
+----------------------------------
+7. DEVELOPER PANEL
+
+Add:
+
+Model accuracy
+Confusion matrix
+Signal stability
+Average lag
+Detection accuracy
+
+----------------------------------
+8. SOUND RESEARCH PANEL
+
+Collect:
+
+pleasantness rating
+calmness rating
+annoyance rating
+clarity rating
+immersion rating
+
+----------------------------------
+9. SOUND OBJECTIVE METRICS
+
+Measure:
+
+breathing stability
+lag reduction
+breathing rate change
+
+----------------------------------
+10. DIGITAL TWIN
+
+Store user averages:
+
+avg breathing rate
+avg lag
+avg stability
+
+----------------------------------
+11. DATASET STORAGE
+
+Store:
+
+features only
+
+Avoid raw audio storage
+
+----------------------------------
+12. TIME FORMATTING
+
+Use:
+
+.toFixed(2)
+
+----------------------------------
+13. ALIGN ZERO LINES
+
+Normalize signals:
+
+value - mean
+
+----------------------------------
+14. MODE EXPANSION
+
+Add:
+
+HRV
+Driver Alert
+Singing
+Swimming
+
+----------------------------------
+15. MODULAR STRUCTURE
+
+breathing/
+sound/
+ml/
+analytics/
+ui/
+
+----------------------------------
+Ensure UI responsive
+Ensure modular architecture

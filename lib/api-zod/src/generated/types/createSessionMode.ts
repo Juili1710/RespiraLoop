@@ -14,4 +14,8 @@ export const CreateSessionMode = {
   sleep: "sleep",
   yoga: "yoga",
   panic: "panic",
+  hrv: "hrv",
+  driverAlert: "driverAlert",
+  singing: "singing",
+  swimming: "swimming",
 } as const;

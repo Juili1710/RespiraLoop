@@ -19,7 +19,16 @@ export const HealthCheckResponse = zod.object({
  */
 export const CreateSessionBody = zod.object({
   userId: zod.string(),
-  mode: zod.enum(["focus", "sleep", "yoga", "panic"]),
+  mode: zod.enum([
+    "focus",
+    "sleep",
+    "yoga",
+    "panic",
+    "hrv",
+    "driverAlert",
+    "singing",
+    "swimming",
+  ]),
   startedAt: zod.date(),
   endedAt: zod.date(),
   durationSeconds: zod.number(),

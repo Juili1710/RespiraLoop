@@ -3,7 +3,7 @@ import { db, sessionsTable } from "@workspace/db";
 import { eq, countDistinct, count, avg } from "drizzle-orm";
 import { SubmitFeedbackBody } from "@workspace/api-zod";
 
-const VALID_MODES = ["focus", "sleep", "yoga", "panic"] as const;
+const VALID_MODES = ["focus", "sleep", "yoga", "panic", "hrv", "driverAlert", "singing", "swimming"] as const;
 type Mode = typeof VALID_MODES[number];
 
 function parseSessionBody(body: unknown): { userId: string; mode: Mode; startedAt: Date; endedAt: Date; durationSeconds: number } | null {

@@ -90,7 +90,7 @@ components:
           type: string
         mode:
           type: string
-          enum: [focus, sleep, yoga, panic]
+          enum: [focus, sleep, yoga, panic, hrv, driverAlert, singing, swimming]
         startedAt:
           type: string
           format: date-time

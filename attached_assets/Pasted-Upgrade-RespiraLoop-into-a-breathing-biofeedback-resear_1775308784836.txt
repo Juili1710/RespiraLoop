@@ -1,0 +1,297 @@
+Upgrade RespiraLoop into a breathing biofeedback research platform with dataset creation, feature extraction, and analytics.
+
+----------------------------------------
+1. BREATH SIGNAL PROCESSING PIPELINE
+----------------------------------------
+
+Implement pipeline:
+
+Microphone Input
+→ Noise Filtering
+→ Moving Average Smoothing
+→ Peak Detection
+→ Breath State Classification
+→ Feature Extraction
+→ Dataset Logging
+
+----------------------------------------
+2. NOISE FILTERING
+----------------------------------------
+
+Add bandpass filter:
+
+Use Web Audio API:
+
+const filter = audioContext.createBiquadFilter()
+filter.type = "bandpass"
+filter.frequency.value = 600
+filter.Q.value = 1
+
+Chain:
+
+mic → filter → analyser
+
+----------------------------------------
+3. MOVING AVERAGE SMOOTHING
+----------------------------------------
+
+Implement smoothing:
+
+smoothedAmplitude =
+0.85 * previousAmplitude +
+0.15 * currentAmplitude
+
+----------------------------------------
+4. BREATH STATE DETECTION
+
+Detect:
+
+Inhale
+Exhale
+Hold
+
+Logic:
+
+if amplitude increasing:
+state = inhale
+
+if amplitude decreasing:
+state = exhale
+
+if amplitude below holdThreshold:
+state = hold
+
+holdThreshold = 0.02
+
+----------------------------------------
+5. ALIGN ZERO LINES
+
+Normalize both waves:
+
+normalized = value - mean
+
+Apply to:
+
+Reference waveform
+User waveform
+
+Ensure both share same baseline
+
+----------------------------------------
+6. MOVING DOT
+
+Place moving dot ONLY on user waveform
+
+Reference waveform:
+
+ghost line (dull color)
+
+User waveform:
+
+bright color
+
+Moving dot follows user waveform
+
+----------------------------------------
+7. TIME LAG CALCULATION
+
+Calculate:
+
+lag = userPeakTime - referencePeakTime
+
+Compute:
+
+average lag
+max lag
+
+Display:
+
+Responsiveness score
+
+----------------------------------------
+8. FEATURE EXTRACTION
+
+Extract:
+
+inhale_duration
+exhale_duration
+hold_duration
+breathing_rate
+amplitude_variance
+lag_from_reference
+stability_score
+
+----------------------------------------
+9. FORMAT TIME VALUES
+
+All durations should be:
+
+integer seconds OR
+
+.toFixed(2)
+
+Example:
+
+duration.toFixed(2)
+
+----------------------------------------
+10. DATASET CREATION
+
+Create dataset object:
+
+{
+mode,
+inhale_duration,
+exhale_duration,
+hold_duration,
+breathing_rate,
+lag,
+stability,
+user_feedback,
+timestamp
+}
+
+Store locally:
+
+localStorage
+
+----------------------------------------
+11. SESSION TRACKING
+
+Track:
+
+session_start
+session_end
+session_duration
+
+Format:
+
+duration.toFixed(2)
+
+----------------------------------------
+12. ADD NEW MODES
+
+Add:
+
+Focus
+Sleep
+Yoga
+Panic
+HRV (6 breaths per minute)
+Driver Alert
+Singing
+Swimming
+
+----------------------------------------
+13. MODE BREATH PATTERNS
+
+HRV:
+
+5s inhale
+5s exhale
+
+Driver Alert:
+
+Short inhale
+fast exhale
+
+Singing:
+
+Short inhale
+long controlled exhale
+
+Swimming:
+
+Long inhale
+hold
+controlled exhale
+
+----------------------------------------
+14. STATISTICS PANEL
+
+Add "Statistics for Nerds"
+
+Display:
+
+Average breathing rate
+Average lag
+Stability score
+Session count
+Mode usage
+
+----------------------------------------
+15. CONFUSION MATRIX (FUTURE MODEL)
+
+Prepare structure:
+
+Predicted state
+User reported state
+
+Store for ML training
+
+----------------------------------------
+16. SONIFICATION IMPROVEMENT
+
+Use MUSIFICATION (not audification)
+
+Layered sound:
+
+Background ambient
+Breath modulation
+Soft harmonic tone
+
+----------------------------------------
+17. SOUND ENGINE
+
+Inhale:
+
+increase brightness
+
+Exhale:
+
+reduce brightness
+
+Hold:
+
+stable ambient
+
+----------------------------------------
+18. SMOOTH SOUND TRANSITIONS
+
+Use:
+
+volume = 0.9 * prev + 0.1 * new
+
+pitch = 0.9 * prev + 0.1 * new
+
+----------------------------------------
+19. FADE OUT SOUND
+
+gainNode.gain.linearRampToValueAtTime(
+0,
+audioContext.currentTime + 0.5
+)
+
+----------------------------------------
+20. DIGITAL TWIN
+
+Track:
+
+user ID
+
+Store personal averages:
+
+avg breathing rate
+avg lag
+avg stability
+
+Use for personalization
+
+----------------------------------------
+Ensure modular code:
+
+breathDetection.ts
+signalProcessing.ts
+featureExtraction.ts
+soundEngine.ts
+analytics.ts
