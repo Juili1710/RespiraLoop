@@ -1,3 +1,15 @@
+/**
+ * analytics.ts  (frontend/lib)
+ * ──────────────────────────────
+ * Research data layer: dataset, digital twin, sound log, confusion matrix.
+ * All data is persisted to localStorage so it survives page refreshes.
+ *
+ * WHERE TO EDIT
+ *   • Storage keys         → constants below (DATASET_KEY, etc.)
+ *                            or centrally in src/config/appConfig.ts (storage section)
+ *   • ML label types       → export type MLLabel (line ~99)
+ *   • Digital Twin formula → _updateDigitalTwin() — uses rolling average
+ */
 import { SessionFeatures, StoredFeatures, SoundRatings } from './featureExtraction';
 
 const DATASET_KEY    = 'respiraloop_dataset';

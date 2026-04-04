@@ -52,6 +52,11 @@ export default function Home() {
   isActiveRef.current     = isActive;
   sessionTimerRef.current = sessionTimer;
 
+  // Log every mode switch so developers can trace in the console
+  useEffect(() => {
+    console.log('[RespiraLoop] Mode switched:', mode, '|', MODES[mode].description);
+  }, [mode]);
+
   // Main animation loop
   useEffect(() => {
     let rafId: number;

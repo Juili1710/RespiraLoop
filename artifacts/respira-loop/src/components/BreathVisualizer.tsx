@@ -60,6 +60,13 @@ export function BreathVisualizer({ mode, isActive, amplitude, breathState }: Bre
 
     startTimeRef.current = performance.now();
 
+    // Log waveform alignment so developers can confirm both canvases share the same centerY
+    const refH  = refCanvas.height;
+    const userH = userCanvas.height;
+    console.log(
+      `[RespiraLoop] Waveform aligned — refCanvas centerY: ${refH / 2}px, userCanvas centerY: ${userH / 2}px (both at H/2)`,
+    );
+
     const render = (now: number) => {
       const amp     = amplitudeRef.current;
       const state   = breathStateRef.current;
